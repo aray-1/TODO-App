@@ -194,6 +194,18 @@ def test_checklist_chip(qtbot):
     assert checklist.text == "1/2"
 
 
+def test_card_preview_includes_the_checklist(qtbot):
+    from src.model.store import ChecklistItem
+    steps = [ChecklistItem("Order parts", True), ChecklistItem("Solder  the\nboard")]
+    card = TodoCard(Todo("p", "t", notes="Rev B.\n", checklist=steps), today=TODAY)
+    qtbot.addWidget(card)
+    assert card.notes.full_text == "Rev B.\nOrder parts\nSolder the board"
+    only_steps = TodoCard(Todo("p", "t", checklist=steps), today=TODAY)
+    qtbot.addWidget(only_steps)
+    assert only_steps.notes.full_text == "Order parts\nSolder the board"
+    assert only_steps.height() == card.height()
+
+
 def test_clicking_a_card_asks_to_open_it(qtbot, board, store):
     from PySide6.QtCore import QPoint, Qt
     p = store.add_project("Alpha")

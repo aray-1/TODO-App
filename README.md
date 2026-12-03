@@ -4,7 +4,8 @@ A small desktop app for keeping TODOs per project. Projects are listed in a left
 sidebar, and each project's TODOs float as cards in a grid that reflows with the
 window. A TODO needs only a title; it can also name the module it concerns, an
 urgency (High/Medium/Low), a deadline, notes and a checklist of steps to tick
-off. Overdue and due-soon deadlines are highlighted. Click a card to open the TODO
+off. Cards preview the notes, followed by the checklist steps. Overdue and
+due-soon deadlines are highlighted. Click a card to open the TODO
 read-only with its notes in full; its checklist steps can be ticked off right there. You can search, filter by urgency, sort by deadline, urgency or date
 added, and show or hide completed TODOs. The app has light and dark themes and
 saves everything automatically to a local JSON file.

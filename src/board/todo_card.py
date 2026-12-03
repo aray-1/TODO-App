@@ -1,6 +1,6 @@
-"""One floating TODO card: an urgency stripe, a done checkbox, the title, a line
-of notes and chips for the module, urgency, deadline, checklist progress and (in
-"All") project. Clicking a card opens it (see ``TodoView``).
+"""One floating TODO card: an urgency stripe, a done checkbox, the title, a
+preview of the notes (then the checklist steps) and chips for the module,
+urgency, deadline, checklist progress and (in "All") project. Clicking a card opens it (see ``TodoView``).
 
 All cards on the board have the same size: the title and the notes get two lines
 each and the chips one row. Longer text fades out at the cut (the full text is in
@@ -123,6 +123,13 @@ class FadeText(QWidget):
             gradient.setColorAt(1.0, card)
             painter.fillRect(fade, gradient)
         painter.end()
+
+
+def preview_text(todo: Todo) -> str:
+    """The text a card previews: the notes, then the checklist steps one per line,
+    as plain text, so the steps show wherever the notes leave room."""
+    parts = [todo.notes.strip()] + [" ".join(item.text.split()) for item in todo.checklist]
+    return "\n".join(part for part in parts if part)
 
 
 def blend(fg: QColor, bg: QColor, alpha: float) -> QColor:
@@ -318,13 +325,15 @@ class TodoCard(QFrame):
         self.actions.hide()
         outer.addLayout(top)
 
-        # -- notes: two wrapped lines. The slot is kept (empty) when there are no
-        # notes, so every card has the same height.
-        notes = FadeText(todo.notes, NOTES_LINES, "CardNotes", indent=INDENT)
+        # -- notes: two wrapped lines of the notes followed by the checklist steps, as
+        # plain text. The slot is kept (empty) when there is neither, so every card
+        # has the same height.
+        text = preview_text(todo)
+        notes = FadeText(text, NOTES_LINES, "CardNotes", indent=INDENT)
         notes.background = self._background
         notes_height = notes.fix_height()
         outer.addWidget(notes)
-        self.notes = notes if todo.notes.strip() else None
+        self.notes = notes if text else None
         outer.addStretch(1)
 
         # -- chips
