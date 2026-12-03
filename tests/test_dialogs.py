@@ -65,3 +65,56 @@ def test_project_dialog_validation(qtbot):
     qtbot.addWidget(rename)
     rename.accept()                                   # keeping its own name is fine
     assert rename.result() == ProjectDialog.Accepted
+
+
+def test_checklist_editor_in_dialog(qtbot, store):
+    from PySide6.QtCore import Qt
+    from src.model.store import ChecklistItem
+    p = store.add_project("Alpha")
+    dialog = TodoDialog(store, p.id)
+    qtbot.addWidget(dialog)
+    dialog.show()
+    dialog.title.setText("Release")
+    editor = dialog.checklist
+    editor.add_field.setFocus()
+    qtbot.keyClicks(editor.add_field, "Tag")
+    qtbot.keyClick(editor.add_field, Qt.Key_Return)       # adds a step, does not save
+    assert dialog.isVisible() and store.todos == []
+    assert [r.text.text() for r in editor.rows] == ["Tag"]
+    editor.add_step("Build")
+    editor.add_step("   ")                                # blank: ignored
+    editor.rows[1].done.setChecked(True)
+    editor.rows[0].remove_button.click()
+    qtbot.keyClicks(editor.add_field, "Publish")          # typed but not entered: still kept
+    dialog.accept()
+    assert store.todos[0].checklist == [ChecklistItem("Build", True), ChecklistItem("Publish")]
+
+    edit = TodoDialog(store, todo=store.todos[0])
+    qtbot.addWidget(edit)
+    assert [r.item() for r in edit.checklist.rows] == store.todos[0].checklist
+
+
+def test_view_shows_everything_and_ticks_steps(qtbot, store):
+    from conftest import TODAY
+    from src.dialogs.todo_view import TodoView
+    from src.model.store import ChecklistItem
+    p = store.add_project("Alpha")
+    notes = "First line\nSecond line\n" + "long " * 200
+    t = store.add_todo(Todo(p.id, "Release <v2>", notes=notes, module="build",
+                            checklist=[ChecklistItem("Tag"), ChecklistItem("Build")]))
+    view = TodoView(store, t.id, TODAY)
+    qtbot.addWidget(view)
+    view.show()
+    assert view.notes.text() == notes.strip()            # in full, not cut
+    assert "&lt;v2&gt;" in view.title.text()
+    assert [c.kind for c in view.chips] == ["checklist", "module", "project"]
+    assert view.progress.text() == "CHECKLIST · 0 OF 2 DONE"
+    view.steps[1].box.click()
+    assert store.todo(t.id).checklist[1].done
+    assert view.progress.text() == "CHECKLIST · 1 OF 2 DONE"
+    assert view.chips[0].text == "1/2"
+    view.done_button.click()
+    qtbot.waitUntil(lambda: view.done_button.text() == "Mark as not done")
+    assert store.todo(t.id).done
+    store.delete_todo(t.id)
+    qtbot.waitUntil(lambda: not view.isVisible())

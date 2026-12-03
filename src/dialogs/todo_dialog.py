@@ -3,8 +3,10 @@ from PySide6.QtCore import QDate, Qt
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QCompleter, QDateEdit,
                                QDialog, QDialogButtonBox, QGridLayout, QHBoxLayout, QLabel,
-                               QLineEdit, QPlainTextEdit, QPushButton, QVBoxLayout, QWidget)
+                               QLineEdit, QMessageBox, QPlainTextEdit, QPushButton,
+                               QVBoxLayout, QWidget)
 
+from src.dialogs.checklist_editor import ChecklistEditor
 from src.model.store import URGENCY_LABELS, Store, Todo
 
 URGENCY_CHOICES = (None, "low", "medium", "high")     # left to right in the segmented control
@@ -122,6 +124,14 @@ class TodoDialog(QDialog):
         self.notes.setTabChangesFocus(True)
         grid.addWidget(_label("Notes"), row, 0, Qt.AlignTop)
         grid.addWidget(self.notes, row, 1)
+        row += 1
+
+        # milestones to tick off, kept with the notes
+        self.checklist = ChecklistEditor(todo.checklist if todo else [])
+        checklist_label = _label("Checklist")
+        checklist_label.setContentsMargins(0, 6, 0, 0)       # level with the first row
+        grid.addWidget(checklist_label, row, 0, Qt.AlignTop)
+        grid.addWidget(self.checklist, row, 1)
         grid.setColumnStretch(1, 1)
 
         self.error = QLabel("")
@@ -169,6 +179,7 @@ class TodoDialog(QDialog):
             "deadline": (self.deadline.date().toString(Qt.ISODate)
                          if self.has_deadline.isChecked() else None),
             "notes": self.notes.toPlainText().strip(),
+            "checklist": self.checklist.items(),
         }
 
     def accept(self) -> None:
@@ -189,3 +200,16 @@ class TodoDialog(QDialog):
         self.error.setText(message)
         self.error.show()
         widget.setFocus()
+
+
+def confirm_delete_todo(parent, store: Store, todo_id: str) -> bool:
+    """Ask before deleting a TODO; delete it and return True if confirmed."""
+    todo = store.todo(todo_id)
+    if todo is None:
+        return False
+    answer = QMessageBox.question(parent, "Delete TODO", f"Delete “{todo.title}”?",
+                                  QMessageBox.Yes | QMessageBox.Cancel, QMessageBox.Cancel)
+    if answer != QMessageBox.Yes:
+        return False
+    store.delete_todo(todo_id)
+    return True

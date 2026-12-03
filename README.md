@@ -3,8 +3,9 @@
 A small desktop app for keeping TODOs per project. Projects are listed in a left
 sidebar, and each project's TODOs float as cards in a grid that reflows with the
 window. A TODO needs only a title; it can also name the module it concerns, an
-urgency (High/Medium/Low) and a deadline. Overdue and due-soon deadlines are
-highlighted. You can search, filter by urgency, sort by deadline, urgency or date
+urgency (High/Medium/Low), a deadline, notes and a checklist of steps to tick
+off. Overdue and due-soon deadlines are highlighted. Click a card to open the TODO
+read-only with its notes in full; its checklist steps can be ticked off right there. You can search, filter by urgency, sort by deadline, urgency or date
 added, and show or hide completed TODOs. The app has light and dark themes and
 saves everything automatically to a local JSON file.
 
@@ -32,6 +33,8 @@ Run the tests with `.venv\Scripts\python -m pytest -q`.
 | Ctrl+Shift+N | New project |
 | Ctrl+F | Search |
 | Ctrl+Enter | Save (in the TODO dialog) |
+| Enter | Add the typed checklist step (in the TODO dialog) |
+| Ctrl+E | Edit (in an opened TODO) |
 
 ## Where the data lives
 

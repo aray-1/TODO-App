@@ -108,3 +108,23 @@ def test_filters():
     assert titles(urgency="high") == ["Fix ADC"]
     assert titles(urgency="none") == ["Write docs"]
     assert titles(urgency="low", show_done=True) == ["Old"]
+
+
+def test_checklist_round_trip_and_toggle(store, tmp_path):
+    from src.model.store import ChecklistItem
+    p = store.add_project("Alpha")
+    t = store.add_todo(Todo(p.id, "Release", checklist=[ChecklistItem("Tag"),
+                                                         ChecklistItem("Build", done=True)]))
+    assert t.checklist_progress() == (1, 2)
+    store.toggle_checklist_item(t.id, 0)
+    store.toggle_checklist_item(t.id, 9)                  # out of range: ignored
+    reloaded = Store(tmp_path / "todos.json").todos[0]
+    assert reloaded.checklist == [ChecklistItem("Tag", True), ChecklistItem("Build", True)]
+    assert filter_todos([reloaded], "build") == [reloaded]  # steps are searched too
+
+
+def test_files_without_checklists_still_load(tmp_path):
+    path = tmp_path / "todos.json"
+    path.write_text(json.dumps({"version": 1, "projects": [{"name": "A", "id": "a"}],
+                                "todos": [{"project_id": "a", "title": "old"}]}), encoding="utf-8")
+    assert Store(path).todos[0].checklist == []

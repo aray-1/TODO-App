@@ -34,6 +34,13 @@ class Project:
 
 
 @dataclass
+class ChecklistItem:
+    """One step of a TODO's checklist (a milestone to tick off)."""
+    text: str
+    done: bool = False
+
+
+@dataclass
 class Todo:
     project_id: str
     title: str
@@ -45,12 +52,23 @@ class Todo:
     id: str = field(default_factory=_new_id)
     created: str = field(default_factory=_now)
     completed: str | None = None
+    checklist: list[ChecklistItem] = field(default_factory=list)
+
+    def checklist_progress(self) -> tuple[int, int]:
+        """(ticked, total) checklist items."""
+        return sum(1 for item in self.checklist if item.done), len(self.checklist)
 
 
 def _from_dict(cls, raw: dict):
     """Build a dataclass from a dict, ignoring unknown keys (newer files)."""
     names = {f.name for f in fields(cls)}
     return cls(**{k: v for k, v in raw.items() if k in names})
+
+
+def _todo_from_dict(raw: dict) -> Todo:
+    todo = _from_dict(Todo, raw)
+    todo.checklist = [_from_dict(ChecklistItem, item) for item in (todo.checklist or [])]
+    return todo
 
 
 # -- pure helpers -------------------------------------------------------------------
@@ -100,7 +118,8 @@ def filter_todos(todos, text: str = "", urgency: str = "all", show_done: bool = 
             continue
         if urgency in URGENCIES and t.urgency != urgency:
             continue
-        if needle and needle not in f"{t.title}\n{t.notes}\n{t.module}".casefold():
+        steps = "\n".join(item.text for item in t.checklist)
+        if needle and needle not in f"{t.title}\n{t.notes}\n{t.module}\n{steps}".casefold():
             continue
         result.append(t)
     return result
@@ -126,7 +145,7 @@ class Store(QObject):
         try:
             raw = json.loads(self.path.read_text(encoding="utf-8"))
             projects = [_from_dict(Project, p) for p in raw.get("projects", [])]
-            todos = [_from_dict(Todo, t) for t in raw.get("todos", [])]
+            todos = [_todo_from_dict(t) for t in raw.get("todos", [])]
         except (OSError, ValueError, TypeError, AttributeError):
             stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
             backup = self.path.with_name(f"{self.path.stem}.corrupt-{stamp}{self.path.suffix}")
@@ -200,6 +219,14 @@ class Store(QObject):
         todo = self.todo(todo_id)
         if todo is not None:
             self.update_todo(todo_id, done=not todo.done)
+
+    def toggle_checklist_item(self, todo_id: str, index: int) -> None:
+        """Tick or untick one checklist item."""
+        todo = self.todo(todo_id)
+        if todo is not None and 0 <= index < len(todo.checklist):
+            item = todo.checklist[index]
+            item.done = not item.done
+            self._todos_saved()
 
     def delete_todo(self, todo_id: str) -> None:
         self.todos = [t for t in self.todos if t.id != todo_id]

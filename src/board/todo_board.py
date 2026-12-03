@@ -23,6 +23,7 @@ SORTS = (("Sort: Deadline", "deadline"), ("Sort: Urgency", "urgency"), ("Sort: N
 class TodoBoard(QWidget):
     new_todo_requested = Signal()
     new_project_requested = Signal()
+    open_requested = Signal(str)
     edit_requested = Signal(str)
     delete_requested = Signal(str)
 
@@ -159,6 +160,10 @@ class TodoBoard(QWidget):
             card = TodoCard(todo, names.get(todo.project_id) if self.project_id is None else None,
                             self.today)
             card.toggled.connect(self.store.toggle_done)
+            # deferred: the dialog it opens changes the store, which rebuilds the cards,
+            # and the card must not be deleted while it is still handling the click
+            card.open_requested.connect(
+                lambda todo_id: QTimer.singleShot(0, lambda: self.open_requested.emit(todo_id)))
             card.edit_requested.connect(self.edit_requested)
             card.delete_requested.connect(self.delete_requested)
             self.flow.addWidget(card)

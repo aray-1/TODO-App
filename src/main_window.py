@@ -10,7 +10,8 @@ from data.qss import build_qss
 from data.theme import theme_manager
 from src.board.todo_board import TodoBoard
 from src.dialogs.project_dialog import ProjectDialog
-from src.dialogs.todo_dialog import TodoDialog
+from src.dialogs.todo_dialog import TodoDialog, confirm_delete_todo
+from src.dialogs.todo_view import TodoView
 from src.model.store import Store
 from src.sidebar.project_pane import ProjectPane
 
@@ -45,6 +46,7 @@ class MainWindow(QMainWindow):
         self.pane.delete_requested.connect(self.delete_project)
         self.board.new_todo_requested.connect(self.new_todo)
         self.board.new_project_requested.connect(self.new_project)
+        self.board.open_requested.connect(self.view_todo)
         self.board.edit_requested.connect(self.edit_todo)
         self.board.delete_requested.connect(self.delete_todo)
         QShortcut(QKeySequence("Ctrl+N"), self, self.new_todo)
@@ -105,19 +107,19 @@ class MainWindow(QMainWindow):
         project_id = self.pane.current_project() or self.store.projects[0].id
         TodoDialog(self.store, project_id, parent=self).exec()
 
+    def view_todo(self, todo_id: str) -> None:
+        if self.store.todo(todo_id) is not None:
+            view = TodoView(self.store, todo_id, self.board.today, parent=self)
+            view.exec()
+            view.deleteLater()
+
     def edit_todo(self, todo_id: str) -> None:
         todo = self.store.todo(todo_id)
         if todo is not None:
             TodoDialog(self.store, todo=todo, parent=self).exec()
 
     def delete_todo(self, todo_id: str) -> None:
-        todo = self.store.todo(todo_id)
-        if todo is None:
-            return
-        answer = QMessageBox.question(self, "Delete TODO", f"Delete “{todo.title}”?",
-                                      QMessageBox.Yes | QMessageBox.Cancel, QMessageBox.Cancel)
-        if answer == QMessageBox.Yes:
-            self.store.delete_todo(todo_id)
+        confirm_delete_todo(self, self.store, todo_id)
 
     # -- window
     def _apply_theme(self) -> None:

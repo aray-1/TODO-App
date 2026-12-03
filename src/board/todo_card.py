@@ -1,5 +1,6 @@
 """One floating TODO card: an urgency stripe, a done checkbox, the title, a line
-of notes and chips for the module, urgency, deadline and (in "All") project.
+of notes and chips for the module, urgency, deadline, checklist progress and (in
+"All") project. Clicking a card opens it (see ``TodoView``).
 
 All cards on the board have the same size: the title and the notes get two lines
 each and the chips one row. Longer text fades out at the cut (the full text is in
@@ -192,8 +193,57 @@ class Chip(QWidget):
         self.setToolTip(self.text if self.label.text() != self.text else "")
 
 
+def _tinted_chip(text, fg, theme, icon_name, kind) -> Chip:
+    # On the light theme the saturated colours need a darker tone for text.
+    text_color = fg.darker(135) if theme.name == "light" and kind.startswith(
+        ("urgency:medium", "deadline:today", "deadline:soon")) else fg
+    alpha = 0.16 if theme.name == "light" else 0.22
+    return Chip(text, text_color, blend(fg, theme.card, alpha), icon_name, kind)
+
+
+def todo_chips(todo: Todo, theme, today: date | None = None) -> list[Chip]:
+    """The chips describing a TODO: completed or deadline, urgency, checklist
+    progress and module (the project chip is separate, see ``project_chip``)."""
+    chips = []
+    if todo.done:
+        # the deadline and urgency no longer matter: say when it was finished
+        chips.append(_tinted_chip(format_completed(todo.completed, today), theme.success, theme,
+                                  "check", "completed"))
+    elif todo.deadline:
+        state = deadline_state(todo, today)
+        if state == "overdue":
+            fg = theme.overdue
+        elif state in ("today", "soon"):
+            fg = theme.due_soon
+        else:
+            fg = theme.text_muted
+        chips.append(_tinted_chip(format_deadline(todo.deadline, state, today), fg, theme,
+                                  "calendar", f"deadline:{state}"))
+    if todo.urgency and not todo.done:
+        chips.append(_tinted_chip(URGENCY_LABELS[todo.urgency], theme.urgency(todo.urgency), theme,
+                                  None, f"urgency:{todo.urgency}"))
+    ticked, total = todo.checklist_progress()
+    if total:
+        complete = ticked == total and not todo.done
+        fg = theme.success if complete else theme.text_muted
+        chip = _tinted_chip(f"{ticked}/{total}", fg, theme, "checklist", "checklist")
+        chip.setToolTip(f"Checklist: {ticked} of {total} done")
+        chips.append(chip)
+    if todo.module.strip():
+        fg, bg = ((theme.text_muted, theme.hover) if todo.done
+                  else (theme.accent, theme.accent_soft))
+        chips.append(Chip(f"# {todo.module.strip()}", fg, bg, kind="module"))
+    return chips
+
+
+def project_chip(name: str, theme) -> Chip:
+    return Chip(name, theme.text_muted, theme.hover, "folder", kind="project")
+
+
 class TodoCard(QFrame):
+    """Clicking the card (outside its check box and buttons) asks to open it."""
     toggled = Signal(str)
+    open_requested = Signal(str)
     edit_requested = Signal(str)
     delete_requested = Signal(str)
 
@@ -278,38 +328,15 @@ class TodoCard(QFrame):
         outer.addStretch(1)
 
         # -- chips
-        self.chips = []
-        state = deadline_state(todo, today)
-        if todo.done:
-            # the deadline and urgency no longer matter: say when it was finished
-            self._add_chip(format_completed(todo.completed, today), theme.success, theme, "check",
-                           "completed")
-        elif todo.deadline:
-            if state == "overdue":
-                fg = theme.overdue
-            elif state in ("today", "soon") and not todo.done:
-                fg = theme.due_soon
-            else:
-                fg = theme.text_muted
-            self._add_chip(format_deadline(todo.deadline, state, today), fg, theme, "calendar",
-                           f"deadline:{state}")
-        if todo.urgency and not todo.done:
-            self._add_chip(URGENCY_LABELS[todo.urgency], theme.urgency(todo.urgency), theme,
-                           None, f"urgency:{todo.urgency}")
-        self.module_chip = None
-        if todo.module.strip():
-            fg, bg = ((theme.text_muted, theme.hover) if todo.done
-                      else (theme.accent, theme.accent_soft))
-            self.module_chip = Chip(f"# {todo.module.strip()}", fg, bg, kind="module")
-            self.chips.append(self.module_chip)
+        self.chips = todo_chips(todo, theme, today)
+        self.module_chip = next((c for c in self.chips if c.kind == "module"), None)
         # one row of chips, always present (empty when the TODO has none)
-        self.chip_row = self._row([c for c in self.chips])
+        self.chip_row = self._row(list(self.chips))
         outer.addWidget(self.chip_row)
         rows = 1
         self.project_chip = None
         if project_name:
-            self.project_chip = Chip(project_name, theme.text_muted, theme.hover, "folder",
-                                     kind="project")
+            self.project_chip = project_chip(project_name, theme)
             self.chips.append(self.project_chip)
             outer.addWidget(self._row([self.project_chip]))
             rows = 2
@@ -333,13 +360,6 @@ class TodoCard(QFrame):
         row.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
         return row
 
-    def _add_chip(self, text, fg, theme, icon_name, kind):
-        # On the light theme the saturated colours need a darker tone for text.
-        text_color = fg.darker(135) if theme.name == "light" and kind.startswith(
-            ("urgency:medium", "deadline:today", "deadline:soon")) else fg
-        alpha = 0.16 if theme.name == "light" else 0.22
-        self.chips.append(Chip(text, text_color, blend(fg, theme.card, alpha), icon_name, kind))
-
     def chip_kinds(self) -> list[str]:
         return [chip.kind for chip in self.chips]
 
@@ -359,7 +379,7 @@ class TodoCard(QFrame):
         text_width = self.width() - (STRIPE + 12) - 8 - INDENT
         if self.module_chip is not None:
             others = [c for c in self.chips
-                      if c.kind.startswith(("deadline", "urgency", "completed"))]
+                      if c.kind.startswith(("deadline", "urgency", "completed", "checklist"))]
             used = sum(c.sizeHint().width() for c in others) + CHIP_SPACING * len(others)
             self.module_chip.fit(min(self.module_chip.full_width(), text_width - used))
         if self.project_chip is not None:
@@ -394,7 +414,14 @@ class TodoCard(QFrame):
         self.update()
         super().leaveEvent(event)
 
-    def mouseDoubleClickEvent(self, event):
-        if event.button() == Qt.LeftButton:
-            self.edit_requested.emit(self.todo_id)
-        super().mouseDoubleClickEvent(event)
+    def mousePressEvent(self, event):
+        self._pressed = event.button() == Qt.LeftButton
+        super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        clicked = (getattr(self, "_pressed", False) and event.button() == Qt.LeftButton
+                   and self.rect().contains(event.position().toPoint()))
+        self._pressed = False
+        super().mouseReleaseEvent(event)
+        if clicked:
+            self.open_requested.emit(self.todo_id)

@@ -36,10 +36,18 @@ def _icon_url(name: str, color) -> str:
 def build_qss(theme) -> str:
     t = theme
     on_accent = on_color(t.accent, (t.card, t.text, t.window))
+    # Delete buttons on hover: filled red with white text in the light theme; the
+    # dark theme keeps the red text and only outlines the button in red.
+    if t.name == "light":
+        danger_hover = {"danger_hover_bg": t.high.name(), "danger_hover_fg": "#FFFFFF",
+                        "danger_pressed_bg": t.high.darker(115).name()}
+    else:
+        danger_hover = {"danger_hover_bg": t.hover.name(), "danger_hover_fg": t.high.name(),
+                        "danger_pressed_bg": t.hover.lighter(115).name()}
     v = {
         "window": t.window.name(), "sidebar": t.sidebar.name(), "card": t.card.name(),
         "border": t.border.name(), "hover": t.hover.name(), "accent": t.accent.name(),
-        "accent_soft": t.accent_soft.name(), "success": t.success.name(),
+        "accent_soft": t.accent_soft.name(), "success": t.success.name(), "danger": t.high.name(),
         "pressed": (t.hover.darker(106) if t.name == "light" else t.hover.lighter(115)).name(), "text": t.text.name(), "muted": t.text_muted.name(),
         "on_accent": on_accent.name(), "accent_hover": (t.accent.lighter(110) if t.name == "dark"
                                                        else t.accent.darker(110)).name(),
@@ -48,6 +56,7 @@ def build_qss(theme) -> str:
         "down": _icon_url("chevron_down", t.text), "up": _icon_url("chevron_up", t.text),
         "down_off": _icon_url("chevron_down", t.text_muted),
         "up_off": _icon_url("chevron_up", t.text_muted),
+        **danger_hover,
     }
     return _TEMPLATE.format(**v)
 
@@ -88,6 +97,23 @@ QListWidget#ProjectList::item:selected {{ background: {accent_soft}; color: {tex
 QToolButton#CardAction {{ background: transparent; border: none; border-radius: 4px; padding: 3px; }}
 QToolButton#CardAction:hover {{ background: {hover}; }}
 
+/* ---- TODO view ---- */
+#ViewTitle {{ font-size: 14pt; font-weight: 600; }}
+#ViewTitle[done="true"] {{ color: {muted}; }}
+#SectionLabel {{ color: {muted}; font-size: 8.5pt; font-weight: bold; letter-spacing: 1px; }}
+#ViewNotes {{ font-size: 10pt; }}
+#ViewEmpty, #ViewMeta {{ color: {muted}; }}
+#StepView {{ border-radius: 6px; }}
+#StepView:hover {{ background: {hover}; }}
+#StepText {{ font-size: 10pt; }}
+#StepText[done="true"] {{ color: {muted}; }}
+#Separator {{ background: {border}; }}
+
+/* ---- checklist editor ---- */
+QLineEdit#StepEdit {{ background: transparent; border-color: transparent; }}
+QLineEdit#StepEdit:hover {{ border-color: {border}; }}
+QLineEdit#StepEdit:focus {{ border-color: {accent}; background: {card}; }}
+
 /* ---- buttons ---- */
 QToolButton {{ background: transparent; border: 1px solid transparent; border-radius: 4px; padding: 3px; }}
 QToolButton:hover {{ background: {hover}; }}
@@ -104,6 +130,13 @@ QPushButton#PrimaryButton {{
     background: {accent}; color: {on_accent}; border: 1px solid {accent}; font-weight: 600;
 }}
 QPushButton#PrimaryButton:hover {{ background: {accent_hover}; border-color: {accent_hover}; }}
+QPushButton#DangerButton {{ color: {danger}; }}
+QPushButton#DangerButton:hover {{
+    background: {danger_hover_bg}; color: {danger_hover_fg}; border-color: {danger};
+}}
+QPushButton#DangerButton:pressed {{
+    background: {danger_pressed_bg}; color: {danger_hover_fg}; border-color: {danger};
+}}
 QPushButton#PrimaryButton:disabled {{ background: {border}; border-color: {border}; color: {muted}; }}
 /* the dashed outline is painted by DashedButton (src/sidebar/project_pane.py) */
 QPushButton#NewProjectButton {{

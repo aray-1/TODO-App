@@ -182,3 +182,28 @@ def test_cards_reflow_with_width(qtbot, board, store):
     board.resize(620, 700)
     qtbot.waitUntil(lambda: rows() == 3)              # 2 cards per row
     assert board.grid_host.height() > board.cards[-1].geometry().bottom()
+
+
+def test_checklist_chip(qtbot):
+    from src.model.store import ChecklistItem
+    card = TodoCard(Todo("p", "t", module="adc", checklist=[ChecklistItem("a", True),
+                                                            ChecklistItem("b")]), today=TODAY)
+    qtbot.addWidget(card)
+    assert card.chip_kinds() == ["checklist", "module"]
+    checklist = card.chips[0]
+    assert checklist.text == "1/2"
+
+
+def test_clicking_a_card_asks_to_open_it(qtbot, board, store):
+    from PySide6.QtCore import QPoint, Qt
+    p = store.add_project("Alpha")
+    board.set_project(p.id)
+    t = store.add_todo(Todo(p.id, "one"))
+    card = board.cards[0]
+    qtbot.waitUntil(lambda: card.isVisible() and card.width() > 0)
+    with qtbot.waitSignal(board.open_requested) as opened:
+        qtbot.mouseClick(card, Qt.LeftButton, pos=QPoint(card.width() // 2, card.height() - 6))
+    assert opened.args == [t.id]
+    # the done box toggles; it does not open the TODO
+    with qtbot.assertNotEmitted(card.open_requested):
+        card.done_box.click()
